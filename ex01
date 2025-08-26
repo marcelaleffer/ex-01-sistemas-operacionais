@@ -1,0 +1,65 @@
+// gcc -O2 -pthread app.c -o app
+#include <stdio.h>
+#include <pthread.h>
+
+enum { K = 7 };
+
+typedef struct {
+    int x, y;
+    int has_input, has_sum;
+    pthread_mutex_t m;
+    pthread_cond_t c_input, c_sum;
+} State;
+
+void* reader(void* arg) {
+    State* s = (State*)arg;
+    int v;
+    if (scanf("%d", &v) != 1) return NULL;
+    pthread_mutex_lock(&s->m);
+    s->x = v;
+    s->has_input = 1;
+    pthread_cond_signal(&s->c_input);
+    pthread_mutex_unlock(&s->m);
+    return NULL;
+}
+
+void* adder(void* arg) {
+    State* s = (State*)arg;
+    pthread_mutex_lock(&s->m);
+    while (!s->has_input) pthread_cond_wait(&s->c_input, &s->m);
+    s->y = s->x + K;
+    s->has_sum = 1;
+    pthread_cond_signal(&s->c_sum);
+    pthread_mutex_unlock(&s->m);
+    return NULL;
+}
+
+void* printer(void* arg) {
+    State* s = (State*)arg;
+    pthread_mutex_lock(&s->m);
+    while (!s->has_sum) pthread_cond_wait(&s->c_sum, &s->m);
+    printf("%d\n", s->y);
+    pthread_mutex_unlock(&s->m);
+    return NULL;
+}
+
+int main(void) {
+    State s = {0};
+    pthread_mutex_init(&s.m, NULL);
+    pthread_cond_init(&s.c_input, NULL);
+    pthread_cond_init(&s.c_sum, NULL);
+
+    pthread_t t1, t2, t3;
+    pthread_create(&t1, NULL, reader, &s);
+    pthread_create(&t2, NULL, adder,  &s);
+    pthread_create(&t3, NULL, printer,&s);
+
+    pthread_join(t1, NULL);
+    pthread_join(t2, NULL);
+    pthread_join(t3, NULL);
+
+    pthread_cond_destroy(&s.c_sum);
+    pthread_cond_destroy(&s.c_input);
+    pthread_mutex_destroy(&s.m);
+    return 0;
+}
